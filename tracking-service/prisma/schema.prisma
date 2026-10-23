@@ -1,0 +1,33 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+model TrackingEvent {
+  id           String   @id @default(uuid())
+  trackingCode String
+  stationId    String
+  status       String
+  occurredAt   DateTime @default(now())
+  station      Station  @relation(fields: [stationId], references: [id])
+
+  @@index([trackingCode])
+}
+
+model Station {
+  id       String          @id @default(uuid())
+  province String
+  city     String
+  events   TrackingEvent[]
+
+  @@unique([province, city])
+}
+
+datasource db {
+  provider = "postgresql"
+}

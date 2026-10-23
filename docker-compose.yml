@@ -1,0 +1,30 @@
+version: "3.9"
+
+services:
+  orders-db:
+    image: postgres:16-alpine
+    container_name: orders-db
+    environment:
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders
+      POSTGRES_DB: orders_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+
+  tracking-db:
+    image: postgres:16-alpine
+    container_name: tracking-db
+    environment:
+      POSTGRES_USER: tracking
+      POSTGRES_PASSWORD: tracking
+      POSTGRES_DB: tracking_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - tracking_data:/var/lib/postgresql/data
+
+volumes:
+  orders_data:
+  tracking_data:
