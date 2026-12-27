@@ -31,6 +31,7 @@
 - Cross-service communication: tracking-service uses `fetch` to call orders-service at runtime
 - Validation: `class-validator` DTOs on backend, Axios clients on frontend
 - Docker Compose defines two PostgreSQL containers (ports 5433, 5434)
+- **npm workspaces** monorepo: root `package.json` declares `workspaces: ["orders-service", "tracking-service", "frontend"]`, shared `tsconfig.json`, `eslint.config.mjs`, `.prettierrc`, root scripts (`npm run dev:all`, `npm run db:migrate`, etc.)
 
 ---
 
@@ -87,7 +88,7 @@
 | Step | Title | Goal |
 |------|-------|------|
 | 24 | Environment Variables & Ports | Create `.env` files for each service (`DATABASE_URL`, `PORT`, `ORDERS_SERVICE_URL`); update `main.ts` ports |
-| 25 | End-to-End Test Run | `docker compose up -d` → run migrations → start both services (`npm run start:dev`) → start frontend (`npm run dev`) → full flow: Buy → Admin record event → Track |
+| 25 | End-to-End Test Run | `npm run docker:up` → `npm run db:migrate` → `npm run dev:all` → `npm run dev:frontend` → full flow: Buy → Admin record event → Track |
 
 ---
 
@@ -98,19 +99,27 @@
 ### Chapter 1 — Project Foundation
 
 #### Step 1: Create Monorepo Root & Shared Configs
-**Goal**: Establish the monorepo folder structure and shared root `package.json` so both NestJS services can use the same `@prisma/client` version.
+**Goal**: Establish the monorepo root with npm workspaces, shared TypeScript/ESLint/Prettier configs, and root-level orchestration scripts.
 
 **Files involved**:
 - `package.json` (root)
+- `tsconfig.json` (root)
+- `eslint.config.mjs` (root)
+- `.prettierrc` (root)
+- `.env.example` (root)
 - `.gitignore` (root)
 
-**Key concepts**: Monorepo structure, shared dependencies, npm workspaces (optional but not required here)
+**Key concepts**: npm workspaces, shared configs, monorepo scripts, hoisted dependencies, `concurrently` for parallel dev
 
 **What to explain/build**:
-- Create root folder `parcel-tracking/`
-- Root `package.json` with only `@prisma/client` as dependency (both services use same Prisma version)
-- Root `.gitignore` excluding `node_modules`, `dist`, `.env`, `/generated/prisma`
-- Explain that each service will have its own `package.json` and `node_modules`
+- Root `package.json` with `"workspaces": ["orders-service", "tracking-service", "frontend"]`
+- Root scripts: `dev:all`, `dev:orders`, `dev:tracking`, `dev:frontend`, `build`, `lint`, `test`, `format`, `db:migrate`, `db:seed`, `docker:up`, `docker:down`
+- Root `tsconfig.json` as shared base config (services extend it via `"extends": "../tsconfig.json"`)
+- Root `eslint.config.mjs` shared across all workspaces
+- Root `.prettierrc` shared across all workspaces
+- Root `.env.example` documenting all env vars (PORT, DATABASE_URL, ORDERS_SERVICE_URL)
+- Root `.gitignore` excluding `node_modules`, `dist`, `.env`, `*.log`, `coverage/`, IDE folders
+- Run `npm install` — installs all workspace deps and generates Prisma clients via `postinstall` hook
 
 **Difficulty**: Easy
 
@@ -127,7 +136,7 @@
 **What to explain/build**:
 - `version: "3.9"` with two services: `orders-db` (port 5433, db=orders_db, user=orders) and `tracking-db` (port 5434, db=tracking_db, user=tracking)
 - Named volumes `orders_data`, `tracking_data` for persistence
-- Run `docker compose up -d` to start
+- Run `npm run docker:up` (or `docker compose up -d`) to start
 - Verify with `docker compose ps` and `docker exec -it orders-db psql -U orders -d orders_db`
 
 **Difficulty**: Easy
@@ -135,24 +144,26 @@
 ---
 
 #### Step 3: Initialize Both NestJS Services
-**Goal**: Scaffold `orders-service/` and `tracking-service/` with minimal NestJS boilerplate — `package.json`, `tsconfig.json`, `nest-cli.json`, `main.ts`, `AppModule`, `AppController`, `AppService`.
+**Goal**: Scaffold `orders-service/` and `tracking-service/` with minimal NestJS boilerplate — `package.json`, `tsconfig.json`, `prisma7.config.ts`, `main.ts`, `AppModule`, `AppController`, `AppService`.
 
 **Files involved** (×2, one per service):
 - `package.json`
-- `tsconfig.json`, `tsconfig.build.json`
-- `nest-cli.json`
+- `tsconfig.json` (extends root)
+- `prisma7.config.ts`
 - `src/main.ts`
 - `src/app.module.ts`
 - `src/app.controller.ts`, `src/app.service.ts`
 
-**Key concepts**: NestJS CLI, module system, bootstrap, global pipes, CORS
+**Key concepts**: NestJS CLI, module system, bootstrap, global pipes, CORS, Prisma 7 config
 
 **What to explain/build**:
-- `npm init` in each folder, then install NestJS deps (`@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs`)
-- Dev deps: `@nestjs/cli`, `@nestjs/schematics`, `typescript`, `ts-node`, `tsconfig-paths`, `jest`, `ts-jest`, `eslint`, `prettier`
+- Each service `package.json` includes `prisma:generate`, `prisma:migrate:dev`, `prisma:db:seed`, `prisma:studio` scripts
+- Each service `tsconfig.json` extends root via `"extends": "../tsconfig.json"`
+- Each service has its own `prisma7.config.ts` pointing to its own `prisma/schema.prisma` and `DATABASE_URL`
 - `main.ts`: `NestFactory.create(AppModule)`, `app.enableCors()`, `ValidationPipe({ whitelist: true })`, listen on `process.env.PORT || 3001` (orders) / `3002` (tracking)
 - `AppModule`: empty imports array for now
 - `AppController`: `GET /` → "Hello World"
+- Each service `.env` file with `DATABASE_URL`, `PORT`, and `ORDERS_SERVICE_URL` (tracking only)
 
 **Difficulty**: Easy
 
@@ -186,13 +197,13 @@
 - `orders-service/.env` (create)
 - Generated: `orders-service/generated/prisma/`
 
-**Key concepts**: Prisma CLI commands, `prisma generate`, `prisma migrate dev`, environment variables, connection string format
+**Key concepts**: Prisma CLI commands, `prisma generate`, `prisma migrate dev`, environment variables, connection string format, root `postinstall` hook
 
 **What to explain/build**:
 - Create `.env` with `DATABASE_URL="postgresql://orders:orders@localhost:5433/orders_db?schema=public"`
-- Run `npx prisma generate` → outputs client to `../generated/prisma`
-- Run `npx prisma migrate dev --name init` → creates migration SQL in `prisma/migrations/`
-- Verify tables with `psql` or Prisma Studio (`npx prisma studio`)
+- Run `npm run prisma:generate --workspace=orders-service` → outputs client to `../generated/prisma` (also runs automatically via root `postinstall`)
+- Run `npm run prisma:migrate:dev --workspace=orders-service --name init` → creates migration SQL in `prisma/migrations/`
+- Verify tables with `psql` or Prisma Studio (`npm run db:studio:orders`)
 
 **Difficulty**: Easy
 
@@ -224,14 +235,14 @@
 - `tracking-service/prisma/seed.ts`
 - Generated: `tracking-service/generated/prisma/`
 
-**Key concepts**: Prisma migrations, seed scripts (`prisma db seed`), upsert in seed
+**Key concepts**: Prisma migrations, seed scripts (`prisma db seed`, via `prisma:db:seed` npm script), upsert in seed
 
 **What to explain/build**:
 - `.env` with `DATABASE_URL="postgresql://tracking:tracking@localhost:5434/tracking_db?schema=public"`
-- `npx prisma generate` + `npx prisma migrate dev --name init`
+- Run `npm run prisma:migrate:dev --workspace=tracking-service --name init`
 - `seed.ts`: create `PrismaClient` with `PrismaPg` adapter, upsert 6 stations (Tehran/Tehran, Fars/Shiraz, Isfahan/Isfahan, Khorasan Razavi/Mashhad, Alborz/Karaj, East Azerbaijan/Tabriz)
-- Add `"prisma": { "seed": "tsx prisma/seed.ts" }` to `package.json`
-- Run `npx prisma db seed`
+- `package.json` contains `"prisma": { "seed": "tsx prisma/seed.ts" }`
+- Run `npm run prisma:db:seed --workspace=tracking-service`
 
 **Difficulty**: Easy
 
@@ -411,7 +422,7 @@
 
 **What to explain/build**:
 - `AppModule`: `imports: [PrismaModule, StationsModule, EventsModule]`
-- Verify service starts: `npm run start:dev` in tracking-service → logs "Orders service running on port 3002" (note: console.log says "Orders service" but it's tracking-service — a bug to note)
+- Verify service starts: `npm run dev:tracking` → logs "Tracking service running on port 3002"
 
 **Difficulty**: Easy
 
@@ -554,18 +565,22 @@
 **Key concepts**: Environment configuration, 12-factor app, service discovery
 
 **What to explain/build**:
-- `orders-service/.env`:
+- Copy root `.env.example` to each service:
+  ```bash
+  cp .env.example orders-service/.env
+  cp .env.example tracking-service/.env
+  ```
+- Edit `orders-service/.env`:
   ```
   DATABASE_URL="postgresql://orders:orders@localhost:5433/orders_db?schema=public"
   PORT=3001
   ```
-- `tracking-service/.env`:
+- Edit `tracking-service/.env`:
   ```
   DATABASE_URL="postgresql://tracking:tracking@localhost:5434/tracking_db?schema=public"
   PORT=3002
   ORDERS_SERVICE_URL="http://localhost:3001"
   ```
-- Note: `main.ts` console.log says "Orders service" in tracking-service — point out this copy-paste bug
 
 **Difficulty**: Easy
 
@@ -579,14 +594,16 @@
 **Key concepts**: Service orchestration, full-stack testing, debugging common issues
 
 **What to explain/build**:
-1. `docker compose up -d` (start databases)
-2. In each service folder: `npm run prisma:migrate:dev` (if not done), `npm run start:dev`
-3. In frontend: `npm run dev`
-4. Open http://localhost:5173
-5. **Buy**: Enter name + city → click Buy → copy tracking code
-6. **Admin**: Paste tracking code, select station, pick status → Record Event
-7. **Track**: Paste tracking code → see latest card + full timeline
-8. Common issues: CORS (already enabled), wrong ports in `.env`, databases not running, Prisma client not generated
+1. `npm run docker:up` (start databases)
+2. `npm run db:migrate` (run migrations on both databases)
+3. `npm run db:seed` (seed tracking-service stations)
+4. `npm run dev:all` (start both NestJS services in parallel via `concurrently`)
+5. `npm run dev:frontend` (start Vite dev server)
+6. Open http://localhost:5173
+7. **Buy**: Enter name + city → click Buy → copy tracking code
+8. **Admin**: Paste tracking code, select station, pick status → Record Event
+9. **Track**: Paste tracking code → see latest card + full timeline
+10. Common issues: CORS (already enabled), wrong ports in `.env`, databases not running, Prisma client not generated (check `generated/prisma/` in each service)
 
 **Difficulty**: Medium
 

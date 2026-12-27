@@ -3,3 +3,17 @@ dist/
 .env
 *.log
 /generated/prisma
+.env.*
+!.env.example
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.cursor/
+.claude/
+.windsurf/
+.agents/
+.vercel/

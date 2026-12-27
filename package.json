@@ -1,8 +1,39 @@
 {
+  "name": "parcel-tracking-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "orders-service",
+    "tracking-service",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:orders\" \"npm run dev:tracking\"",
+    "dev:orders": "npm run start:dev --workspace=orders-service",
+    "dev:tracking": "npm run start:dev --workspace=tracking-service",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:all": "concurrently \"npm run dev:orders\" \"npm run dev:tracking\" \"npm run dev:frontend\"",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces",
+    "test:watch": "npm run test:watch --workspaces",
+    "test:cov": "npm run test:cov --workspaces",
+    "test:e2e": "npm run test:e2e --workspaces",
+    "format": "npm run format --workspaces",
+    "db:migrate": "npm run prisma:migrate:dev --workspace=orders-service && npm run prisma:migrate:dev --workspace=tracking-service",
+    "db:seed": "npm run prisma:db:seed --workspace=tracking-service",
+    "db:studio:orders": "npx prisma studio --workspace=orders-service",
+    "db:studio:tracking": "npx prisma studio --workspace=tracking-service",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "postinstall": "npm run prisma:generate --workspaces --if-present"
+  },
   "dependencies": {
     "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
-    "prisma": "^7.10.1"
+    "prisma": "^7.10.1",
+    "concurrently": "^8.2.2"
   }
 }

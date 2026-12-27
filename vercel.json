@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend/",
+      "framework": "vite",
+      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+    },
+    "orders": {
+      "root": "orders-service/",
+      "framework": "nestjs"
+    },
+    "tracking": {
+      "root": "tracking-service/",
+      "framework": "nestjs",
+      "bindings": [
+        { "type": "service", "service": "orders", "format": "url", "env": "ORDERS_SERVICE_URL" }
+      ]
+    }
+  },
+  "rewrites": [
+    { "source": "/orders", "destination": { "service": "orders" } },
+    { "source": "/stations", "destination": { "service": "tracking" } },
+    { "source": "/events/:path*", "destination": { "service": "tracking" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}

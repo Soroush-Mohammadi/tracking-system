@@ -2,6 +2,7 @@ import {
     BadRequestException,
     Injectable,
     NotFoundException,
+    ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StationsService } from '../stations/stations.service';
@@ -15,9 +16,21 @@ export class EventsService {
     ) { }
 
     private async verifyOrderExists(trackingCode: string) {
-        const url = `${process.env.ORDERS_SERVICE_URL}/orders/${trackingCode}`;
-        const res = await fetch(url).catch(() => null);
-        if (!res || !res.ok) {
+        if (!/^\d{10}$/.test(trackingCode)) {
+            throw new BadRequestException('Tracking code must be 10 digits');
+        }
+
+        const ordersServiceUrl = process.env.ORDERS_SERVICE_URL;
+        if (!ordersServiceUrl) {
+            throw new ServiceUnavailableException('Orders service is not configured');
+        }
+
+        const url = new URL(`/orders/${trackingCode}`, ordersServiceUrl);
+        const res = await fetch(url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+        if (!res || (res.status !== 404 && !res.ok)) {
+            throw new ServiceUnavailableException('Orders service is unavailable');
+        }
+        if (res.status === 404) {
             throw new BadRequestException(
                 `Tracking code "${trackingCode}" does not exist`,
             );
